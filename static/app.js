@@ -52,6 +52,10 @@
   const resultTitle = document.getElementById('result-title');
   const resultMessage = document.getElementById('result-message');
   const downloadButton = document.getElementById('download-result');
+  const auditDetails = document.getElementById('audit-details');
+  const auditContent = document.getElementById('audit-content');
+  const auditButton = document.getElementById('download-audit');
+  let auditText = '';
   const maxBytes = Number(form.dataset.maxUploadMb || 128) * 1024 * 1024;
   let outputBlob = null;
   let outputFilename = '';
@@ -67,6 +71,9 @@
     resultPanel.removeAttribute('data-state');
     outputBlob = null;
     outputFilename = '';
+    auditText = '';
+    auditDetails.hidden = true;
+    auditContent.textContent = '';
     downloadButton.hidden = true;
   }
 
@@ -163,6 +170,17 @@
   }
 
   downloadButton.addEventListener('click', triggerDownload);
+  auditButton.addEventListener('click', () => {
+    if (!auditText) return;
+    const url = URL.createObjectURL(new Blob([auditText], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${outputFilename}.audit.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -187,9 +205,14 @@
         const payload = await response.json();
         showResult(payload.status || 'error', payload.title || 'Could not patch file', payload.message || 'Please try again with a compatible firmware image.');
       } else if (response.ok) {
+        const audit = JSON.parse(response.headers.get('X-Patch-Audit'));
+        if (!audit || !audit.output_sha256) throw new Error('Missing audit');
+        auditText = JSON.stringify(audit, null, 2) + '\n';
+        auditContent.textContent = auditText;
+        auditDetails.hidden = false;
         outputBlob = await response.blob();
         outputFilename = response.headers.get('X-Output-Filename') || `${file.name.replace(/\.[^.]*$/, '')}_patched.bin`;
-        showResult('success', 'Patch applied and verified', `${outputFilename} is ready to download · ${formatBytes(outputBlob.size)}.`);
+        showResult('success', 'Patch applied and verified', `${outputFilename} is ready to download · ${formatBytes(outputBlob.size)}. Byte checks passed; hardware boot and RTSP are not tested. See the audit below.`);
       } else {
         showResult('error', 'Upload could not be completed', 'Please check the file and try again.');
       }

@@ -1,6 +1,7 @@
 """Flask web interface for the ALi M3510C/G RTSP firmware patcher."""
 
 import io
+import json
 import os
 import posixpath
 
@@ -12,8 +13,9 @@ from patcher import (
     FirmwarePartiallyPatched,
     FirmwareTooSmall,
     FirmwarePatchError,
-    patch_firmware,
 )
+
+from firmware_container import UnsupportedFirmware, process_firmware
 
 
 MAX_UPLOAD_BYTES = 128 * 1024 * 1024
@@ -56,7 +58,7 @@ def patch_upload():
         ), 400
 
     try:
-        patched_firmware = patch_firmware(firmware)
+        patched_firmware, audit = process_firmware(firmware)
     except FirmwareAlreadyPatched as exc:
         return jsonify(
             status="already_patched",
@@ -69,10 +71,10 @@ def patch_upload():
             title="Patch markers do not match",
             message=f"{exc} No output file was created.",
         ), 409
-    except FirmwareTooSmall as exc:
+    except (FirmwareTooSmall, UnsupportedFirmware) as exc:
         return jsonify(
             status="error",
-            title="File is too small",
+            title="Unsupported or invalid firmware",
             message=str(exc),
         ), 400
     except FirmwarePatchError as exc:
@@ -94,6 +96,7 @@ def patch_upload():
         download_name=output_name,
         max_age=0,
     )
+    response.headers["X-Patch-Audit"] = json.dumps(audit, separators=(",", ":"), ensure_ascii=True)
     response.headers["X-Patch-Status"] = "success"
     response.headers["X-Output-Filename"] = output_name
     response.headers["Cache-Control"] = "no-store"
