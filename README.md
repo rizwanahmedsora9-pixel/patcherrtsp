@@ -20,7 +20,7 @@ hashes, offsets, checks and the hardware-testing limitation.
   CRC, not just the two raw byte ranges. It preserves the rest of the dump,
   including device-specific data. Treat both the original and patched dumps
   as private. The server does not save uploads to a firmware library.
-- See [AUDIT.md](AUDIT.md) for the evidence and remaining unknowns.
+- See [research/AUDIT.md](research/AUDIT.md) for the evidence and remaining unknowns.
 
 ## Web interface
 
