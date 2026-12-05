@@ -6,6 +6,7 @@ by the Flask interface and the original command-line workflow.
 """
 
 import os
+import json
 import struct
 
 
@@ -111,6 +112,8 @@ def patch_firmware(data):
 
 def run_patcher():
     """Run the backwards-compatible terminal patcher."""
+    from firmware_container import process_firmware
+
     print("=" * 50)
     print("      ALi M3510C/G RTSP FIRMWARE PATCHER")
     print("=" * 50)
@@ -127,7 +130,7 @@ def run_patcher():
     try:
         with open(file_path, "rb") as firmware_file:
             data = firmware_file.read()
-        patched = patch_firmware(data)
+        patched, audit = process_firmware(data)
     except FirmwareAlreadyPatched as exc:
         print(f"[*] {exc}")
         return
@@ -139,23 +142,43 @@ def run_patcher():
         return
 
     print("[*] Applying RTSP registration structure and code-cave stub...")
+    stem, ext = os.path.splitext(file_path)
+    output_path = f"{stem}_patched{ext or '.bin'}"
+    audit_path = output_path + ".audit.json"
+    if os.path.exists(output_path) or os.path.exists(audit_path):
+        print("[-] Output or audit already exists; refusing to overwrite.")
+        return
+    created = []
     try:
-        with open(DEFAULT_OUTPUT_FILE, "wb") as output_file:
+        with open(audit_path, "x", encoding="utf-8") as audit_file:
+            created.append(audit_path)
+            json.dump(audit, audit_file, indent=2)
+            audit_file.write("\n")
+        with open(output_path, "xb") as output_file:
+            created.append(output_path)
             output_file.write(patched)
     except OSError as exc:
-        print(f"[-] Error writing output: {exc}")
+        for path in created:
+            try:
+                os.remove(path)
+            except OSError:
+                print(f"[-] Could not remove incomplete file: {path}")
+        print(f"[-] Error writing output or required audit: {exc}")
         return
 
     size_bytes = len(patched)
     print("[+] Patch applied and verified!")
     print("-" * 50)
-    print(f"    - Output File : {DEFAULT_OUTPUT_FILE}")
+    print(f"    - Output File : {output_path}")
     print(f"    - Size (Bytes): {size_bytes:,} bytes")
     print(f"    - Size (KB)   : {size_bytes / 1024:.2f} KB")
     print(f"    - Size (MB)   : {size_bytes / (1024 * 1024):.2f} MB")
     print("-" * 50)
-    print("[*] Ready for container integration and flashing!")
+    print(f"[*] Audit report: {audit_path}")
+    print("[!] Hardware boot and RTSP operation have not been tested.")
 
 
 if __name__ == "__main__":
-    run_patcher()
+    # Import by module name so the container and CLI share exception classes.
+    from patcher import run_patcher as main
+    main()
